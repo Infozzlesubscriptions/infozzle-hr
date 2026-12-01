@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Trash2 } from 'lucide-react'
+import { Mail, Paperclip, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { api, messageFromError } from '../lib/api'
@@ -12,15 +12,17 @@ type EmailTemplates = { wfhApproved: string; wfhRejected: string; managerLeaveRe
 type SettingsData = { company: { name: string; timezone: string; fiscalYearStart: string }; wfh: { monthlyLimit: number; dailyCompanyLimit: number; advanceNoticeDays: number }; leaveTypes: { id: string; name: string; days: number; color?: string }[]; emailTemplates: EmailTemplates }
 type Department = { id: string; name: string; code: string; designations: { id: string; name: string }[] }
 type SmtpSettings = { host: string; port: number; secure: boolean; username?: string; fromEmail: string; fromName?: string; passwordConfigured: boolean }
+type EmailRecipient = { id: string; firstName: string; lastName: string; email: string; department?: string | null }
+type BroadcastResult = { recipients: number; sent: number; failed: { employeeId: string; error?: string }[]; cc: string[] }
 
 export function SettingsPage() {
   const [tab, setTab] = useState('company')
   const { user } = useAuth()
   const query = useQuery({ queryKey: ['settings'], queryFn: () => api.get<SettingsData>('/settings').then(r => r.data) })
   return <><PageHeader eyebrow="Configuration" title="Settings" description="Policies and access controls for your workspace." />
-    <div className="mb-5 flex gap-1 overflow-x-auto border-b border-black/8">{['company', 'departments', 'WFH policy', 'leave types', 'email templates', 'users', 'SMTP', 'security'].map(label => { const value = label.toLowerCase().replace(' policy', '').replace(' ', '-'); return <button key={label} className={`shrink-0 px-4 py-3 text-sm font-semibold capitalize ${tab === value ? 'border-b-2 border-forest text-forest' : 'text-black/45'}`} onClick={() => setTab(value)}>{label}</button> })}</div>
+    <div className="mb-5 flex gap-1 overflow-x-auto border-b border-black/8">{['company', 'departments', 'WFH policy', 'leave types', 'email templates', 'send email', 'users', 'SMTP', 'security'].map(label => { const value = label.toLowerCase().replace(' policy', '').replace(' ', '-'); return <button key={label} className={`shrink-0 px-4 py-3 text-sm font-semibold capitalize ${tab === value ? 'border-b-2 border-forest text-forest' : 'text-black/45'}`} onClick={() => setTab(value)}>{label}</button> })}</div>
     {!isAdminRole(user?.role) && !['security', 'smtp'].includes(tab) && <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">You have read-only access. Administrators control workspace configuration.</p>}
-    {tab === 'security' ? <SecurityForm /> : tab === 'smtp' ? <SmtpForm /> : tab === 'departments' ? <DepartmentsSettings disabled={!isAdminRole(user?.role)} /> : query.isLoading ? <Spinner /> : query.isError ? <ErrorState message={messageFromError(query.error)} retry={() => query.refetch()} /> : query.data && <>{tab === 'company' && <CompanyForm data={query.data.company} disabled={!isAdminRole(user?.role)} />}{tab === 'wfh' && <WfhForm data={query.data.wfh} disabled={!isAdminRole(user?.role)} />}{tab === 'leave-types' && <LeaveTypes items={query.data.leaveTypes} disabled={!isAdminRole(user?.role)} />}{tab === 'email-templates' && <EmailTemplatesForm data={query.data.emailTemplates} disabled={!isAdminRole(user?.role)} />}{tab === 'users' && <UsersSettings disabled={!isAdminRole(user?.role)} />}</>}
+    {tab === 'security' ? <SecurityForm /> : tab === 'smtp' ? <SmtpForm /> : tab === 'send-email' ? <BroadcastEmailForm disabled={!isAdminRole(user?.role)} /> : tab === 'departments' ? <DepartmentsSettings disabled={!isAdminRole(user?.role)} /> : query.isLoading ? <Spinner /> : query.isError ? <ErrorState message={messageFromError(query.error)} retry={() => query.refetch()} /> : query.data && <>{tab === 'company' && <CompanyForm data={query.data.company} disabled={!isAdminRole(user?.role)} />}{tab === 'wfh' && <WfhForm data={query.data.wfh} disabled={!isAdminRole(user?.role)} />}{tab === 'leave-types' && <LeaveTypes items={query.data.leaveTypes} disabled={!isAdminRole(user?.role)} />}{tab === 'email-templates' && <EmailTemplatesForm data={query.data.emailTemplates} disabled={!isAdminRole(user?.role)} />}{tab === 'users' && <UsersSettings disabled={!isAdminRole(user?.role)} />}</>}
   </>
 }
 
@@ -50,6 +52,52 @@ function SmtpForm() {
   if (query.isLoading) return <Spinner />
   if (query.isError) return <ErrorState message={messageFromError(query.error)} retry={() => query.refetch()} />
   return <form className="card max-w-2xl space-y-4 p-6" onSubmit={event => { event.preventDefault(); save.mutate() }}><div><h2 className="font-display text-xl">Outgoing email</h2><p className="mt-1 text-sm text-black/45">Credentials are encrypted and never returned after saving.</p></div><SettingInput label="SMTP host" value={values.host} set={host => setValues({ ...values, host })} disabled={save.isPending} /><div className="grid gap-4 sm:grid-cols-2"><SettingInput label="Port" type="number" value={String(values.port)} set={port => setValues({ ...values, port: Number(port) })} disabled={save.isPending} /><label className="flex items-center gap-3 pt-7 text-sm font-semibold"><input type="checkbox" checked={values.secure} onChange={event => setValues({ ...values, secure: event.target.checked })} /> Use implicit TLS (usually port 465)</label></div><SettingInput label="Username" value={values.username} set={username => setValues({ ...values, username })} disabled={save.isPending} /><label className="block"><span className="label">Password</span><input type="password" className="field" value={values.password} placeholder={query.data?.passwordConfigured ? 'Leave blank to keep saved password' : 'SMTP password'} required={!query.data?.passwordConfigured} disabled={save.isPending} onChange={event => setValues({ ...values, password: event.target.value })} /></label><div className="grid gap-4 sm:grid-cols-2"><SettingInput label="From email address" type="email" value={values.fromEmail} set={fromEmail => setValues({ ...values, fromEmail })} disabled={save.isPending} /><SettingInput label="From name" value={values.fromName} set={fromName => setValues({ ...values, fromName })} disabled={save.isPending} /></div><div className="flex flex-wrap justify-end gap-2"><button type="button" className="btn-secondary" disabled={!query.data || test.isPending} onClick={() => test.mutate()}>Send test email</button><button className="btn-primary" disabled={save.isPending}>Save SMTP settings</button></div></form>
+}
+
+function BroadcastEmailForm({ disabled }: { disabled: boolean }) {
+  const [audience, setAudience] = useState<'all' | 'selected'>('all')
+  const [selected, setSelected] = useState<string[]>([])
+  const [subject, setSubject] = useState('')
+  const [message, setMessage] = useState('')
+  const [attachments, setAttachments] = useState<File[]>([])
+  const [search, setSearch] = useState('')
+  const [confirm, setConfirm] = useState(false)
+  const [fileKey, setFileKey] = useState(0)
+  const recipients = useQuery({ queryKey: ['settings', 'email-recipients'], queryFn: () => api.get<EmailRecipient[]>('/settings/email-recipients').then(response => response.data) })
+  const send = useMutation({
+    mutationFn: () => {
+      const body = new FormData()
+      body.append('audience', audience)
+      body.append('employeeIds', JSON.stringify(selected))
+      body.append('subject', subject)
+      body.append('message', message)
+      attachments.forEach(file => body.append('attachments', file))
+      return api.post<BroadcastResult>('/settings/send-email', body)
+    },
+    onSuccess: response => {
+      const { sent, failed } = response.data
+      failed.length ? toast.warning(`Sent to ${sent} employees; ${failed.length} failed`) : toast.success(`Email sent separately to ${sent} employee${sent === 1 ? '' : 's'}`)
+      setSubject(''); setMessage(''); setAttachments([]); setSelected([]); setFileKey(value => value + 1); setConfirm(false)
+    },
+    onError: error => { setConfirm(false); toast.error(messageFromError(error)) },
+  })
+  const shown = recipients.data?.filter(employee => `${employee.firstName} ${employee.lastName} ${employee.email} ${employee.department || ''}`.toLowerCase().includes(search.toLowerCase())) || []
+  const recipientCount = audience === 'all' ? recipients.data?.length || 0 : selected.length
+  const totalBytes = attachments.reduce((total, file) => total + file.size, 0)
+  const toggle = (id: string) => setSelected(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id])
+  const valid = !disabled && subject.trim().length > 0 && message.trim().length > 0 && recipientCount > 0 && attachments.length <= 5 && totalBytes <= 20 * 1024 * 1024
+  if (recipients.isLoading) return <Spinner />
+  if (recipients.isError) return <ErrorState message={messageFromError(recipients.error)} retry={() => recipients.refetch()} />
+  return <><form className="card max-w-4xl space-y-5 p-6" onSubmit={event => { event.preventDefault(); if (valid) setConfirm(true) }}>
+    <div><h2 className="flex items-center gap-2 font-display text-xl"><Mail className="size-5 text-forest" /> Send employee email</h2><p className="mt-1 text-sm text-black/45">Each employee receives a separate message. Shashank and Shishir are CC’d on every email.</p></div>
+    <fieldset disabled={disabled || send.isPending}><legend className="label">Recipients</legend><div className="mt-2 flex flex-wrap gap-3"><label className={`cursor-pointer rounded-xl border px-4 py-3 text-sm font-semibold ${audience === 'all' ? 'border-forest bg-mint text-forest' : 'border-black/10'}`}><input className="mr-2" type="radio" name="audience" checked={audience === 'all'} onChange={() => setAudience('all')} />All active employees ({recipients.data?.length || 0})</label><label className={`cursor-pointer rounded-xl border px-4 py-3 text-sm font-semibold ${audience === 'selected' ? 'border-forest bg-mint text-forest' : 'border-black/10'}`}><input className="mr-2" type="radio" name="audience" checked={audience === 'selected'} onChange={() => setAudience('selected')} />Selected employees ({selected.length})</label></div></fieldset>
+    {audience === 'selected' && <div><label className="label">Choose employees</label><input className="field mt-2" placeholder="Search name, email or department" value={search} disabled={disabled || send.isPending} onChange={event => setSearch(event.target.value)} /><div className="mt-2 max-h-64 overflow-y-auto rounded-xl border border-black/8 bg-white p-2">{shown.length ? shown.map(employee => <label key={employee.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 hover:bg-black/[0.03]"><input type="checkbox" checked={selected.includes(employee.id)} disabled={disabled || send.isPending} onChange={() => toggle(employee.id)} /><span className="min-w-0 flex-1"><span className="block font-semibold">{employee.firstName} {employee.lastName}</span><span className="block truncate text-xs text-black/45">{employee.email}{employee.department ? ` · ${employee.department}` : ''}</span></span></label>) : <p className="p-3 text-sm text-black/45">No employees found.</p>}</div></div>}
+    <label className="block"><span className="label">Subject</span><input required maxLength={200} className="field" value={subject} disabled={disabled || send.isPending} onChange={event => setSubject(event.target.value)} /></label>
+    <label className="block"><span className="label">Message</span><textarea required maxLength={20000} className="field min-h-48 resize-y py-3" value={message} disabled={disabled || send.isPending} onChange={event => setMessage(event.target.value)} /><span className="mt-1 block text-xs text-black/45">The HR signature is added automatically.</span></label>
+    <div><label className="label flex items-center gap-2"><Paperclip className="size-4" /> Attachments (optional)</label><input key={fileKey} type="file" multiple className="field mt-2" disabled={disabled || send.isPending} accept=".pdf,.jpg,.jpeg,.png,.gif,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip" onChange={event => setAttachments(Array.from(event.target.files || []))} /><p className={`mt-1 text-xs ${attachments.length > 5 || totalBytes > 20 * 1024 * 1024 ? 'text-red-600' : 'text-black/45'}`}>Up to 5 files, 10 MB per file and 20 MB total.{attachments.length ? ` Selected: ${attachments.map(file => file.name).join(', ')}` : ''}</p></div>
+    <div className="rounded-xl bg-black/[0.03] p-4 text-sm"><p><strong>To:</strong> {audience === 'all' ? `All ${recipientCount} active employees (sent individually)` : `${recipientCount} selected employee${recipientCount === 1 ? '' : 's'}`}</p><p className="mt-1"><strong>CC:</strong> shashank@infozzle.com, shishir@infozzle.com</p></div>
+    {!disabled && <div className="flex justify-end"><button className="btn-primary" disabled={!valid || send.isPending}><Mail className="size-4" /> Review and send</button></div>}
+  </form><ConfirmDialog open={confirm} title={`Send email to ${recipientCount} employee${recipientCount === 1 ? '' : 's'}?`} message="Each employee will receive a separate email with Shashank and Shishir in CC. This cannot be undone." confirmLabel="Send emails" busy={send.isPending} onClose={() => setConfirm(false)} onConfirm={() => send.mutate()} /></>
 }
 
 function CompanyForm({ data, disabled }: { data: SettingsData['company']; disabled: boolean }) {
