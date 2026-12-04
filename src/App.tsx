@@ -12,7 +12,7 @@ import { OnboardingPage } from './pages/OnboardingPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { AuditLogsPage } from './pages/AuditLogsPage'
-import { SettingsPage } from './pages/SettingsPage'
+import { SecurityForm, SettingsPage } from './pages/SettingsPage'
 import { CompoffPage } from './pages/CompoffPage'
 import { AttendancePage } from './pages/AttendancePage'
 
@@ -43,8 +43,9 @@ export default function App() {
       <Route path="leave" element={<LeavePage />} />
       <Route path="wfh" element={<WfhPage />} />
       <Route path="compoff" element={<CompoffPage />} />
-      <Route path="attendance" element={<AttendancePage />} />
-      <Route path="calendar" element={<RoleRoute roles={['ADMIN', 'HR', 'MD']}><CalendarPage /></RoleRoute>} />
+      <Route path="attendance" element={<RoleRoute roles={['ADMIN']}><AttendancePage /></RoleRoute>} />
+      <Route path="calendar" element={<RoleRoute roles={['ADMIN', 'MANAGER', 'HR', 'MD']}><CalendarPage /></RoleRoute>} />
+      <Route path="change-password" element={<><h1 className="mb-5 font-display text-2xl">Change password</h1><SecurityForm /></>} />
       <Route path="onboarding" element={<RoleRoute roles={['ADMIN', 'HR', 'MD']}><OnboardingPage /></RoleRoute>} />
       <Route path="reports" element={<RoleRoute roles={['ADMIN', 'HR', 'MD']}><ReportsPage /></RoleRoute>} />
       <Route path="notifications" element={<RoleRoute roles={['ADMIN', 'HR', 'MD']}><NotificationsPage /></RoleRoute>} />

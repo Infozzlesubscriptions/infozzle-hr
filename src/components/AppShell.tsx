@@ -1,4 +1,4 @@
-import { Bell, CalendarDays, ChartNoAxesCombined, ClipboardCheck, Clock3, Fingerprint, FileClock, Gauge, House, LogOut, Menu, Settings, Users, X } from 'lucide-react'
+import { Bell, CalendarDays, ChartNoAxesCombined, ClipboardCheck, Clock3, Fingerprint, FileClock, Gauge, House, KeyRound, LogOut, Menu, Settings, Users, X } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { clsx } from 'clsx'
@@ -10,15 +10,16 @@ import { isAdminRole } from '../lib/types'
 const nav = [
   { to: '/', label: 'Overview', icon: Gauge, admin: true }, { to: '/employees', label: 'Employees', icon: Users, admin: true },
   { to: '/leave', label: 'Leave', icon: ClipboardCheck }, { to: '/wfh', label: 'Work from home', icon: House }, { to: '/compoff', label: 'Comp-off', icon: Clock3 },
-  { to: '/attendance', label: 'Attendance', icon: Fingerprint },
-  { to: '/calendar', label: 'Calendar', icon: CalendarDays, admin: true }, { to: '/onboarding', label: 'Onboarding', icon: FileClock, admin: true },
+  { to: '/attendance', label: 'Attendance', icon: Fingerprint, admin: true },
+  { to: '/calendar', label: 'Calendar', icon: CalendarDays, admin: true, manager: true }, { to: '/onboarding', label: 'Onboarding', icon: FileClock, admin: true },
   { to: '/reports', label: 'Reports', icon: ChartNoAxesCombined, admin: true }, { to: '/audit-logs', label: 'Audit logs', icon: FileClock, admin: true },
   { to: '/settings', label: 'Settings', icon: Settings, admin: true },
+  { to: '/change-password', label: 'Change password', icon: KeyRound },
 ]
 
 function Navigation({ close }: { close?: () => void }) {
   const { user } = useAuth()
-  return <nav className="space-y-1">{nav.filter(item => !item.admin || isAdminRole(user?.role)).map(({ to, label, icon: Icon }) => <NavLink end={to === '/'} onClick={close} key={to} to={to} className={({ isActive }) => clsx('flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition', isActive ? 'bg-lime text-forest-deep' : 'text-white/67 hover:bg-white/8 hover:text-white')}><Icon className="size-[18px]" />{label}</NavLink>)}</nav>
+  return <nav className="space-y-1">{nav.filter(item => item.to === '/attendance' ? user?.role === 'ADMIN' : !item.admin || isAdminRole(user?.role) || (item.manager && user?.role === 'MANAGER')).map(({ to, label, icon: Icon }) => <NavLink end={to === '/'} onClick={close} key={to} to={to} className={({ isActive }) => clsx('flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition', isActive ? 'bg-lime text-forest-deep' : 'text-white/67 hover:bg-white/8 hover:text-white')}><Icon className="size-[18px]" />{label}</NavLink>)}</nav>
 }
 
 export function AppShell() {
