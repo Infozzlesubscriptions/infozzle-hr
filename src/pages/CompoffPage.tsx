@@ -15,7 +15,6 @@ export function CompoffPage() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
   const [creating, setCreating] = useState(false)
-  const [addingHours, setAddingHours] = useState(false)
   const [selected, setSelected] = useState<CompoffRequest | null>(null)
   const [action, setAction] = useState<'approve' | 'reject' | 'delete' | null>(null)
   const [rejectionReason, setRejectionReason] = useState('')
@@ -38,50 +37,13 @@ export function CompoffPage() {
     { key: 'status', header: 'Status', render: row => <StatusBadge status={row.status} /> },
     { key: 'actions', header: '', render: row => <div className="flex justify-end gap-1">{isAdmin && row.status === 'pending' && <><button aria-label="Reject request" className="rounded-lg p-2 text-red-600 hover:bg-red-50" onClick={() => begin(row, 'reject')}><X className="size-4" /></button><button aria-label="Approve request" className="rounded-lg p-2 text-emerald-700 hover:bg-emerald-50" onClick={() => begin(row, 'approve')}><Check className="size-4" /></button></>}{isAdmin && row.status !== 'approved' && <button aria-label="Delete request" className="rounded-lg p-2 text-red-600 hover:bg-red-50" onClick={() => begin(row, 'delete')}><Trash2 className="size-4" /></button>}</div> },
   ]
-  return <><PageHeader eyebrow="Earned time" title="Comp-off" description="Track eligible weekend and holiday hours. Every eight approved hours automatically becomes one leave day." actions={<div className="flex gap-2">{user?.role === 'ADMIN' && <button className="btn-primary" onClick={() => setAddingHours(true)}><Plus className="size-4" /> Add employee hours</button>}<button className="btn-secondary" onClick={() => setCreating(true)}><Plus className="size-4" /> New request</button></div>} />
+  return <><PageHeader eyebrow="Earned time" title="Comp-off" description="Track eligible weekend and holiday hours. Every eight approved hours automatically becomes one leave day." actions={<button className="btn-primary" onClick={() => setCreating(true)}><Plus className="size-4" /> New request</button>} />
     <BalanceCards balances={balances.data || []} loading={balances.isLoading} />
     <div className="card mb-4 mt-5 grid gap-3 p-4 sm:grid-cols-[1fr_200px]"><SearchField value={search} onChange={setSearch} placeholder="Search employee" /><select className="field" value={status} aria-label="Filter status" onChange={e => setStatus(e.target.value)}><option value="">All statuses</option>{['pending', 'approved', 'rejected'].map(item => <option key={item}>{item}</option>)}</select></div>
     <div className="card">{requests.isLoading ? <Spinner label="Loading requests..." /> : requests.isError ? <div className="p-4"><ErrorState message={messageFromError(requests.error)} retry={() => requests.refetch()} /></div> : <DataTable rows={requests.data || []} columns={columns} keyOf={row => row.id} emptyTitle="No comp-off requests" emptyMessage="Eligible weekend and holiday work requests will appear here." />}</div>
     <CreateCompoff open={creating} close={() => setCreating(false)} />
-    {addingHours && <AddEmployeeHours close={() => setAddingHours(false)} />}
     {action === 'reject' ? <Modal open onClose={() => setAction(null)} title="Reject comp-off request"><label className="label">Reason</label><textarea autoFocus className="field min-h-28" value={rejectionReason} onChange={event => setRejectionReason(event.target.value)} /><div className="mt-5 flex justify-end gap-2"><button className="btn-secondary" onClick={() => setAction(null)}>Back</button><button className="btn-danger" disabled={rejectionReason.trim().length < 3 || mutation.isPending} onClick={() => selected && mutation.mutate({ id: selected.id, action: 'reject' })}>Reject request</button></div></Modal> : <ConfirmDialog open={!!action} title={action === 'approve' ? 'Approve comp-off hours?' : 'Delete comp-off request?'} message={action === 'approve' ? 'Approved hours will be added to the employee balance and complete eight-hour blocks will immediately become leave.' : 'This permanently removes the request.'} confirmLabel={action || 'Confirm'} dangerous={action === 'delete'} busy={mutation.isPending} onClose={() => setAction(null)} onConfirm={() => selected && action && mutation.mutate({ id: selected.id, action })} />}
   </>
-}
-
-function AddEmployeeHours({ close }: { close: () => void }) {
-  const client = useQueryClient()
-  const [employeeId, setEmployeeId] = useState('')
-  const [workDate, setWorkDate] = useState('')
-  const [hours, setHours] = useState('')
-  const [reason, setReason] = useState('')
-  const [confirm, setConfirm] = useState(false)
-  const employees = useQuery({
-    queryKey: ['employees', 'compoff-options'],
-    queryFn: () => api.get<Paginated<Employee> | Employee[]>('/employees', { params: { status: 'active', limit: 100 } }).then(r => getList(r.data)),
-  })
-  const mutation = useMutation({
-    mutationFn: () => api.post('/compoff/admin-hours', { employeeId, workDate, hours: Number(hours), reason }),
-    onSuccess: () => {
-      toast.success('Approved comp-off hours added')
-      client.invalidateQueries({ queryKey: ['compoff'] })
-      client.invalidateQueries({ queryKey: ['employees'] })
-      client.invalidateQueries({ queryKey: ['leave'] })
-      close()
-    },
-    onError: error => { setConfirm(false); toast.error(messageFromError(error)) },
-  })
-  const valid = !!employeeId && !!workDate && Number(hours) > 0 && Number(hours) <= 9999 && reason.trim().length >= 3
-  return <><Modal open onClose={() => { if (!mutation.isPending) close() }} title="Add employee comp-off hours">
-    <form className="space-y-4" onSubmit={event => { event.preventDefault(); if (valid) setConfirm(true) }}>
-      <p className="text-sm text-black/60">These hours are approved immediately. Each complete eight-hour block becomes one leave day; remaining hours carry forward.</p>
-      {employees.isError && <ErrorState message={messageFromError(employees.error)} retry={() => employees.refetch()} />}
-      <label className="block"><span className="label">Employee</span><select required className="field" value={employeeId} onChange={event => setEmployeeId(event.target.value)} disabled={mutation.isPending || employees.isLoading}><option value="">Select employee</option>{employees.data?.map(employee => <option key={employee.id} value={employee.id}>{employeeName(employee)} — {employee.email}</option>)}</select></label>
-      <label className="block"><span className="label">Date worked</span><input required type="date" className="field" value={workDate} onChange={event => setWorkDate(event.target.value)} disabled={mutation.isPending} /><span className="mt-1 block text-xs text-black/45">Only weekends and configured company holidays are eligible.</span></label>
-      <label className="block"><span className="label">Hours to add</span><input required type="number" min="0.01" max="9999" step="0.01" className="field" value={hours} onChange={event => setHours(event.target.value)} disabled={mutation.isPending} /></label>
-      <label className="block"><span className="label">Reason / work performed</span><textarea required minLength={3} maxLength={1000} className="field min-h-24" value={reason} onChange={event => setReason(event.target.value)} disabled={mutation.isPending} /></label>
-      <div className="flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={close} disabled={mutation.isPending}>Cancel</button><button className="btn-primary" disabled={!valid || mutation.isPending || employees.isLoading}>Review and add hours</button></div>
-    </form>
-  </Modal><ConfirmDialog open={confirm} title="Add approved comp-off hours?" message={`Add ${hours} approved hours for ${employeeName(employees.data?.find(employee => employee.id === employeeId))}? Eight-hour blocks will immediately be converted into leave.`} confirmLabel="Add hours" busy={mutation.isPending} onClose={() => setConfirm(false)} onConfirm={() => { if (!mutation.isPending) mutation.mutate() }} /></>
 }
 
 function BalanceCards({ balances, loading }: { balances: CompoffBalance[]; loading: boolean }) {
