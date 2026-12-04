@@ -63,6 +63,14 @@ describe('employee edit comp-off hours', () => {
     expect(screen.getByRole('button', { name: 'New request' })).toBeInTheDocument()
   })
 
+  it('does not fetch or display balance cards on the comp-off tab', async () => {
+    show(<CompoffPage />)
+    await screen.findByText('No comp-off requests')
+    expect(mocks.get.mock.calls.some(([path]) => path === '/compoff/balances')).toBe(false)
+    expect(screen.queryByText(/leave day\(s\) converted/)).not.toBeInTheDocument()
+    expect(screen.queryByText('available')).not.toBeInTheDocument()
+  })
+
   it('supports adding minutes without entering any hours', async () => {
     show(<AddEmployeeCompoffHours employee={employee} close={vi.fn()} />)
     await userEvent.type(document.querySelector('input[type="date"]') as HTMLInputElement, '2026-12-05')
