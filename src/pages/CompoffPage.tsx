@@ -6,6 +6,7 @@ import { api, messageFromError } from '../lib/api'
 import type { CompoffBalance, CompoffRequest, Employee, Paginated } from '../lib/types'
 import { employeeName, getList, isAdminRole } from '../lib/types'
 import { useAuth } from '../lib/auth'
+import { formatCompoffDuration, validCompoffDuration } from '../lib/compoff-duration'
 import { DataTable, type Column } from '../components/DataTable'
 import { ConfirmDialog, ErrorState, FieldError, formatDate, Modal, PageHeader, SearchField, Spinner, StatusBadge } from '../components/ui'
 
@@ -31,7 +32,7 @@ export function CompoffPage() {
   const columns: Column<CompoffRequest>[] = [
     { key: 'employee', header: 'Employee', render: row => <div><p className="font-semibold">{employeeName(row.employee)}</p><p className="text-xs text-black/40">{row.employee.email}</p></div> },
     { key: 'workDate', header: 'Worked on', render: row => formatDate(row.workDate) },
-    { key: 'hours', header: 'Hours', render: row => <span className="font-semibold">{row.hours}</span> },
+    { key: 'hours', header: 'Time worked', render: row => <span className="font-semibold">{formatCompoffDuration(row.hours)}</span> },
     { key: 'conversion', header: 'Converted', render: row => row.creditedLeaveDays ? `${row.creditedLeaveDays} leave day${row.creditedLeaveDays === 1 ? '' : 's'}` : '—' },
     { key: 'reason', header: 'Reason', render: row => row.reason || '—' },
     { key: 'status', header: 'Status', render: row => <StatusBadge status={row.status} /> },
@@ -49,7 +50,7 @@ export function CompoffPage() {
 function BalanceCards({ balances, loading }: { balances: CompoffBalance[]; loading: boolean }) {
   if (loading) return <div className="h-24 animate-pulse rounded-2xl bg-white" />
   if (!balances.length) return <div className="card mt-5 p-5 text-sm text-black/45">No approved comp-off hours yet.</div>
-  return <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{balances.map(item => <div className="card p-4" key={item.employee.id}><p className="font-semibold">{employeeName(item.employee as Employee)}</p><p className="mt-2 font-display text-2xl">{item.hours} <span className="font-sans text-xs text-black/40">hours available</span></p><p className="mt-1 text-xs text-black/45">{item.convertedLeaveDays} leave day(s) converted</p></div>)}</div>
+  return <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{balances.map(item => <div className="card p-4" key={item.employee.id}><p className="font-semibold">{employeeName(item.employee as Employee)}</p><p className="mt-2 font-display text-2xl">{formatCompoffDuration(item.hours)} <span className="font-sans text-xs text-black/40">available</span></p><p className="mt-1 text-xs text-black/45">{item.convertedLeaveDays} leave day(s) converted</p></div>)}</div>
 }
 
 function CreateCompoff({ open, close }: { open: boolean; close: () => void }) {
@@ -59,9 +60,10 @@ function CreateCompoff({ open, close }: { open: boolean; close: () => void }) {
   const [employeeId, setEmployeeId] = useState(isAdmin ? '' : user?.employeeId || '')
   const [workDate, setWorkDate] = useState('')
   const [hours, setHours] = useState('')
+  const [minutes, setMinutes] = useState('')
   const [reason, setReason] = useState('')
   const employees = useQuery({ queryKey: ['employees', 'options'], enabled: open && isAdmin, queryFn: () => api.get<Paginated<Employee> | Employee[]>('/employees', { params: { status: 'active', limit: 100 } }).then(r => getList(r.data)) })
-  const mutation = useMutation({ mutationFn: () => api.post('/compoff', { employeeId, workDate, hours: Number(hours), reason: reason || undefined }), onSuccess: () => { toast.success('Comp-off request submitted'); client.invalidateQueries({ queryKey: ['compoff'] }); setWorkDate(''); setHours(''); setReason(''); close() }, onError: error => toast.error(messageFromError(error)) })
-  const invalidHours = !hours || Number(hours) <= 0 || !Number.isFinite(Number(hours))
-  return <Modal open={open} onClose={close} title="New comp-off request"><form className="space-y-4" onSubmit={event => { event.preventDefault(); if (!invalidHours && employeeId && workDate) mutation.mutate() }}>{isAdmin && <div><label className="label">Employee</label><select required className="field" value={employeeId} onChange={event => setEmployeeId(event.target.value)}><option value="">Select employee</option>{employees.data?.map(employee => <option key={employee.id} value={employee.id}>{employeeName(employee)}</option>)}</select></div>}<div><label className="label">Date worked</label><input required type="date" className="field" value={workDate} onChange={event => setWorkDate(event.target.value)} /><p className="mt-1 text-xs text-black/45">Only weekends and configured company holidays are eligible.</p></div><div><label className="label">Hours worked</label><input required min="0.01" step="0.01" type="number" className="field" value={hours} onChange={event => setHours(event.target.value)} /><FieldError message={invalidHours && hours ? 'Enter hours greater than zero' : undefined} /></div><div><label className="label">Reason or work performed</label><textarea className="field min-h-24" maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></div><div className="flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={close}>Cancel</button><button className="btn-primary" disabled={mutation.isPending || invalidHours}>Submit request</button></div></form></Modal>
+  const mutation = useMutation({ mutationFn: () => api.post('/compoff', { employeeId, workDate, hours: Number(hours || 0), minutes: Number(minutes || 0), reason: reason || undefined }), onSuccess: () => { toast.success('Comp-off request submitted'); client.invalidateQueries({ queryKey: ['compoff'] }); setWorkDate(''); setHours(''); setMinutes(''); setReason(''); close() }, onError: error => toast.error(messageFromError(error)) })
+  const invalidHours = !validCompoffDuration(hours, minutes)
+  return <Modal open={open} onClose={close} title="New comp-off request"><form className="space-y-4" onSubmit={event => { event.preventDefault(); if (!invalidHours && employeeId && workDate) mutation.mutate() }}>{isAdmin && <div><label className="label">Employee</label><select required className="field" value={employeeId} onChange={event => setEmployeeId(event.target.value)}><option value="">Select employee</option>{employees.data?.map(employee => <option key={employee.id} value={employee.id}>{employeeName(employee)}</option>)}</select></div>}<div><label className="label">Date worked</label><input required type="date" className="field" value={workDate} onChange={event => setWorkDate(event.target.value)} /><p className="mt-1 text-xs text-black/45">Only weekends and configured company holidays are eligible.</p></div><div><div className="grid grid-cols-2 gap-3"><label className="block"><span className="label">Hours worked</span><input aria-label="Hours worked" min="0" max="9999" step="1" placeholder="0" type="number" className="field" value={hours} onChange={event => setHours(event.target.value)} /></label><label className="block"><span className="label">Minutes worked</span><input aria-label="Minutes worked" min="0" max="59" step="1" placeholder="0" type="number" className="field" value={minutes} onChange={event => setMinutes(event.target.value)} /></label></div><FieldError message={invalidHours && (hours || minutes) ? 'Enter a positive duration using whole hours and 0–59 minutes' : undefined} /></div><div><label className="label">Reason or work performed</label><textarea className="field min-h-24" maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} /></div><div className="flex justify-end gap-2"><button type="button" className="btn-secondary" onClick={close}>Cancel</button><button className="btn-primary" disabled={mutation.isPending || invalidHours}>Submit request</button></div></form></Modal>
 }
