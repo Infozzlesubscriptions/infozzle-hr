@@ -24,6 +24,12 @@ describe('read-only leave evidence', () => {
     await userEvent.selectOptions(screen.getByLabelText('Trail employee'), 'e')
     expect(screen.queryByRole('button', { name: 'Other Employee' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Test Employee' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Current balance' })).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Overall accrued' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Full-year projection' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Portal live' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Workbook overlap' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Remaining difference/)).not.toBeInTheDocument()
     expect(screen.queryByText('These are separate sources, not an import.')).not.toBeInTheDocument()
   })
   it('distinguishes workbook carry-forward from actual portal accrual and balance', async () => {
