@@ -23,7 +23,7 @@ export function LeavePage() {
   const { user } = useAuth()
   const [section, setSection] = useState<'requests' | 'trail'>('requests')
   if (user?.role !== 'ADMIN') return <RequestCenter kind="leave" />
-  return <><div className="mb-5 flex gap-2 border-b border-black/8">{(['requests', 'trail'] as const).map(item => <button key={item} className={`px-4 py-3 text-sm font-semibold ${section === item ? 'border-b-2 border-forest text-forest' : 'text-black/45'}`} onClick={() => setSection(item)}>{item === 'requests' ? 'Leave requests' : 'Leave trail & reconciliation'}</button>)}</div>{section === 'trail' ? <LeaveTrailSection /> : <RequestCenter kind="leave" />}</>
+  return <><div className="mb-5 flex gap-2 border-b border-black/8">{(['requests', 'trail'] as const).map(item => <button key={item} className={`px-4 py-3 text-sm font-semibold ${section === item ? 'border-b-2 border-forest text-forest' : 'text-black/45'}`} onClick={() => setSection(item)}>{item === 'requests' ? 'Leave requests' : 'Leave reconciliation'}</button>)}</div>{section === 'trail' ? <LeaveTrailSection /> : <RequestCenter kind="leave" />}</>
 }
 export function WfhPage() { return <RequestCenter kind="wfh" /> }
 

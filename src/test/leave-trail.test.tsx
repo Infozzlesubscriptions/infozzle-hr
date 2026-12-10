@@ -15,11 +15,22 @@ beforeEach(() => {
   } })
 })
 describe('read-only leave evidence', () => {
+  it('filters the summary table before showing the selected employee detail', async () => {
+    const response = await mocks.get()
+    response.data.rows.push({ ...response.data.rows[0], employee: { id: 'other', name: 'Other Employee', email: 'other@example.com' } })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><LeaveTrailSection /></QueryClientProvider>)
+    await screen.findByRole('button', { name: 'Other Employee' })
+    await userEvent.selectOptions(screen.getByLabelText('Trail employee'), 'e')
+    expect(screen.queryByRole('button', { name: 'Other Employee' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Test Employee' })).toBeInTheDocument()
+    expect(screen.queryByText('These are separate sources, not an import.')).not.toBeInTheDocument()
+  })
   it('distinguishes workbook carry-forward from actual portal accrual and balance', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={client}><LeaveTrailSection /></QueryClientProvider>)
     await userEvent.click(await screen.findByRole('button', { name: 'Test Employee' }))
-    expect(screen.getByText('Carry-forward from last year · workbook reference')).toBeInTheDocument()
+    expect(screen.getByText('Carry-forward from last year · reference')).toBeInTheDocument()
     expect(screen.getByText('Current-year monthly accrual · portal')).toBeInTheDocument()
     expect(screen.getByText('Leave added via comp-off / extra hours · portal')).toBeInTheDocument()
     expect(screen.getByText(/Neither has been changed/)).toBeInTheDocument()

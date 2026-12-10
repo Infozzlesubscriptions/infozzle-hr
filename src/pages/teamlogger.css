@@ -1,0 +1,14 @@
+/* Keep reports within the workspace; narrow screens use readable report cards. */
+.work-activity { min-width: 0; }
+.work-activity .overflow-x-auto { overflow-x: visible; }
+.work-activity table { min-width: 0; width: 100%; table-layout: fixed; }
+.work-activity th, .work-activity td { overflow-wrap: anywhere; padding: .65rem .4rem; }
+@media (max-width: 1279px) {
+  .work-activity table, .work-activity tbody { display: block; }
+  .work-activity thead { display: none; }
+  .work-activity tbody { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); padding: .75rem; }
+  .work-activity tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: .5rem; border: 1px solid #0001; border-radius: .75rem; }
+  .work-activity td { display: block; }
+  .work-activity td:first-child { grid-column: 1 / -1; }
+  .work-activity td::before { content: attr(data-label); display: block; font-size: .65rem; font-weight: 600; opacity: .6; margin-bottom: .3rem; }
+}

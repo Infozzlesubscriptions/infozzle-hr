@@ -21,12 +21,13 @@ function show() {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TeamloggerPage /></QueryClientProvider>)
 }
 describe('TeamLogger work/activity reports', () => {
-  it('distinguishes actual activity, minutes %, and missing data without calling it efficiency', async () => {
+  it('shows one active percentage without the efficiency warning', async () => {
     show()
     expect(await screen.findByRole('button', { name: 'Test Employee' })).toBeInTheDocument()
     expect(screen.getByText('50.0%')).toBeInTheDocument()
-    expect(screen.getByText('80.0%')).toBeInTheDocument()
-    expect(screen.getByText('Activity is not the same as efficiency.')).toBeInTheDocument()
+    expect(screen.queryByText('80.0%')).not.toBeInTheDocument()
+    expect(screen.queryByText('Activity is not the same as efficiency.')).not.toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Active percentage' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Test Employee' }))
     expect(screen.getByText('Not synced')).toBeInTheDocument()
     expect(screen.getByText(/no leave or comp-off credits are created/)).toBeInTheDocument()

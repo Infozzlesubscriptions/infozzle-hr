@@ -6,7 +6,9 @@ import { formatCompoffDuration } from '../lib/compoff-duration'
 
 type Posting = { id: string; year: number; date: string; category: string; change: number; runningBalance: number; note: string | null; leaveType: string; accrualMonth: string | null }
 type SheetEvent = { row: number; date: string; event: string; evidence: string | null; paidChange: number; sickChange: number; paidBalance: number; sickBalance: number }
+type Dashboard = { matchWarning?: string | null; carryForward: number; sickRemaining: number; sickConverted: number; opening: number; annualQuota: number; accrued: number; taken: number; net: number; existingCompoff: number; extraHours: number; newHolidays: number; bankedHours: number; compoffNet: number; elBalance: number; overallAccrued: number; overallFullYear: number }
 type TrailRow = {
+  dashboard?: Dashboard | null
   employee: { id: string; name: string; email: string; employeeNumber: string }
   portal: { priorRecordedBalance: number; currentYearNet: number; monthlyAccrual: number; compoffCredits: number; legacyOpening: number; manualAdjustments: number; otherGrants: number; leaveDeductions: number; leaveRefunds: number; balanceThroughYear: number; laterYearNet: number; liveBalance: number; postings: Posting[] }
   workbook: { email: string; carryForward: number; allocated: number; deductions: number; closing: number; upperBound: boolean; auditNote: string; calculationDifference: number; ledger: SheetEvent[]; unresolvedRecords: number; futureApprovedEvents: number; additionalPortalApprovedDays: number; partialOverlapRequests: number; referenceAfterPortalOnlyApprovalsAndCompoff: number; bridgeNote: string } | null
@@ -16,7 +18,7 @@ type TrailRow = {
   combinedEvidenceUsage: { elapsed: number; upcoming: number; unverified: number } | null
   compoff: { remainingSeconds: number; convertedLeaveDays: number; records: Array<{ id: string; workDate: string; workedSeconds: number; creditedLeaveDays: number; status: string; adminAdded: boolean }> }
 }
-type Trail = { year: number; asOf: string; readOnly: boolean; reference: { filename: string; cutoff: string; sha256: string; limitations: string[] } | null; rows: TrailRow[] }
+type Trail = { year: number; asOf: string; readOnly: boolean; dashboardReference?: { filename: string; sha256: string; year: number; asOfMonth: number } | null; reference: { filename: string; cutoff: string; sha256: string; limitations: string[] } | null; rows: TrailRow[] }
 const days = (value: number | null | undefined) => value == null ? '—' : `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
 const change = (value: number) => value > 0 ? `+${days(value)}` : days(value)
 const categoryLabels: Record<string, string> = { monthly_accrual: 'Monthly accrual', comp_off_conversion: 'Comp-off / extra-hours conversion', leave_deduction: 'Approved leave deduction', leave_refund: 'Leave cancellation refund', legacy_opening: 'Legacy policy/opening adjustment', manual_adjustment: 'Manual adjustment (unclassified)', other_grant: 'Other grant' }
@@ -28,16 +30,15 @@ export function LeaveTrailSection() {
   const query = useQuery({ queryKey: ['leave', 'trail', year], queryFn: () => api.get<Trail>('/leave/trail', { params: { year } }).then(r => r.data) })
   const data = query.data
   const selected = data?.rows.find(r => r.employee.id === employeeId)
+  const rows = data?.rows.filter(r => !employeeId || r.employee.id === employeeId) ?? []
   const differences = data?.rows.filter(r => r.difference != null && r.difference !== 0).length ?? 0
   return <>
-    <PageHeader eyebrow="Read-only evidence & calculations" title="Leave trail & reconciliation" description="Workbook history alongside the actual portal ledger. This view never changes balances, requests, accruals, or comp-off credits." />
+    <PageHeader eyebrow="Read-only calculations" title="Leave reconciliation" description="Leave dashboard figures alongside the actual portal ledger. Existing balances and requests remain unchanged." />
     <div className="card mb-5 grid gap-4 p-4 sm:grid-cols-2"><label><span className="label">Calendar year</span><input aria-label="Trail year" type="number" className="field" min="2000" max="2200" value={year} onChange={e => { const y = Number(e.target.value); if (y >= 2000 && y <= 2200) setYear(y) }} /></label><label><span className="label">Employee detail</span><select aria-label="Trail employee" className="field" value={employeeId} onChange={e => setEmployeeId(e.target.value)}><option value="">All employees · comparison</option>{data?.rows.map(r => <option key={r.employee.id} value={r.employee.id}>{r.employee.name}</option>)}</select></label></div>
     {query.isLoading ? <Spinner label="Reconciling recorded leave…" /> : query.isError ? <ErrorState message={messageFromError(query.error)} retry={() => query.refetch()} /> : data && <>
-      <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
-        <strong>These are separate sources, not an import.</strong> The workbook uses historical entitlement rules; the portal uses its recorded ledger and monthly accrual. Workbook carry-forward is reference evidence only—not an additional credit. Admin balance settings cannot be reliably split into historical carry-forward or extra-hours credit unless separately documented.
-      </div>
-      <p className="mb-4 text-xs text-black/50">As of {formatDate(data.asOf)} IST · {data.reference ? `${data.reference.filename} · workbook cutoff ${formatDate(data.reference.cutoff)}` : 'No workbook reference configured'} · {differences} balance differences flagged</p>
-      <div className="card mb-5 overflow-x-auto"><table className="w-full min-w-[1100px] text-left text-sm"><thead><tr className="border-b border-black/8 text-xs uppercase text-black/45">{['Employee', 'Carry-forward · workbook', 'Allocation · workbook', 'Usage · workbook', 'Closing · workbook', 'Balance through year · portal', 'Difference · portal − workbook'].map(h => <th className="p-4" key={h}>{h}</th>)}</tr></thead><tbody>{data.rows.map(r => <tr key={r.employee.id} className="border-b border-black/6 last:border-0"><td className="p-4"><button className="font-semibold text-forest underline underline-offset-4" onClick={() => setEmployeeId(r.employee.id)}>{r.employee.name}</button>{r.workbook?.upperBound && <p className="text-xs text-amber-700">Workbook upper-bound estimate</p>}{r.workbookMatch === 'name_and_joining_date_email_differs' && <p className="text-xs text-amber-700">Workbook email differs · verify identity</p>}</td><td className="p-4">{days(r.workbook?.carryForward)}</td><td className="p-4">{days(r.workbook?.allocated)}</td><td className="p-4">{days(r.workbook?.deductions)}</td><td className="p-4">{days(r.workbook?.closing)}</td><td className="p-4 font-semibold">{days(r.portal.balanceThroughYear)}</td><td className={`p-4 font-semibold ${r.difference ? 'text-amber-700' : 'text-forest'}`}>{r.difference == null ? 'No reference' : change(r.difference)}</td></tr>)}</tbody></table></div>
+      {data.dashboardReference && <p className="mb-4 text-sm text-black/55">Source: {data.dashboardReference.filename} · As-of month: {data.dashboardReference.asOfMonth}/{data.dashboardReference.year}. Accrued figures are through November; full-year figures are projections, not additional credits.</p>}
+      <p className="mb-4 text-xs text-black/50">Portal as of {formatDate(data.asOf)} IST{data.reference ? ` · ${data.reference.filename} · ${differences} balance differences flagged` : ''}</p>
+      <div className="card mb-5 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-black/8 text-xs uppercase text-black/45">{['Employee', 'Opening incl. sick conversion', 'Accrued', 'EL taken', 'Comp-off net', 'Overall accrued', 'Full-year projection', 'Portal live'].map(h => <th className="p-3" key={h}>{h}</th>)}</tr></thead><tbody>{rows.map(r => <tr key={r.employee.id} className="border-b border-black/6 last:border-0"><td className="p-3"><button className="font-semibold text-forest underline underline-offset-4" onClick={() => setEmployeeId(r.employee.id)}>{r.employee.name}</button></td>{[r.dashboard?.opening, r.dashboard?.accrued, r.dashboard?.taken, r.dashboard?.compoffNet, r.dashboard?.overallAccrued, r.dashboard?.overallFullYear, r.portal.liveBalance].map((v, i) => <td className="p-3" key={i}>{days(v)}</td>)}</tr>)}</tbody></table></div>
       {selected && <TrailDetail row={selected} year={year} asOf={data.asOf} />}
       {data.reference && <details className="card mt-5 p-5"><summary className="cursor-pointer font-semibold">Workbook source and limitations</summary><ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-black/60">{data.reference.limitations.map(item => <li key={item}>{item}</li>)}</ul><p className="mt-4 break-all text-xs text-black/40">Original workbook SHA-256: {data.reference.sha256}</p></details>}
     </>}
@@ -47,9 +48,10 @@ export function LeaveTrailSection() {
 function TrailDetail({ row: r, year, asOf }: { row: TrailRow; year: number; asOf: string }) {
   const p = r.portal, w = r.workbook
   return <section className="space-y-5">
+    {r.dashboard && <DashboardDetail dashboard={r.dashboard} portalBalance={p.liveBalance} />}
     <h2 className="font-display text-2xl">{r.employee.name} · leave breakdown</h2>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[
-      ['Carry-forward from last year · workbook reference', days(w?.carryForward)],
+      ['Carry-forward from last year · reference', days(r.dashboard?.carryForward ?? w?.carryForward)],
       ['Current-year monthly accrual · portal', days(p.monthlyAccrual)],
       ['Leave added via comp-off / extra hours · portal', days(p.compoffCredits)],
       ['Current live balance · portal', days(p.liveBalance)],
@@ -78,4 +80,22 @@ function TrailDetail({ row: r, year, asOf }: { row: TrailRow; year: number; asOf
     <article className="card p-5"><h3 className="font-display text-xl">Comp-off / extra-hours evidence · all years</h3><p className="mt-2 text-xs text-black/45">Only approved eight-hour conversions with linked ledger entries count as added leave. Pending hours and admin-entered hours below eight do not add leave days.</p><div className="mt-4 space-y-2">{r.compoff.records.map(item => <div key={item.id} className="flex flex-wrap justify-between gap-2 rounded-lg bg-paper p-3 text-sm"><span>{formatDate(item.workDate)} · {formatCompoffDuration(item.workedSeconds / 3600)} · {item.adminAdded ? 'Admin entry' : 'Employee request'}</span><span>{item.status} · {days(item.creditedLeaveDays)} leave day(s) converted</span></div>)}{!r.compoff.records.length && <p className="text-sm text-black/45">No comp-off entries recorded.</p>}</div></article>
     {w && <details className="card p-5"><summary className="cursor-pointer font-semibold">Workbook chronological trail · separate reference</summary><div className="mt-4 overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead><tr className="border-b border-black/8 text-xs uppercase text-black/45">{['Date', 'Event', 'Paid change', 'Sick change', 'Paid balance', 'Evidence'].map(h => <th className="p-3" key={h}>{h}</th>)}</tr></thead><tbody>{w.ledger.map(item => <tr key={item.row} className="border-b border-black/6"><td className="p-3">{formatDate(item.date)}</td><td className="p-3">{item.event}</td><td className="p-3">{change(item.paidChange)}</td><td className="p-3">{change(item.sickChange)}</td><td className="p-3">{days(item.paidBalance)}</td><td className="p-3 text-xs text-black/45">{item.evidence || 'Workbook entitlement rule'}</td></tr>)}</tbody></table></div></details>}
   </section>
+}
+
+function DashboardDetail({ dashboard: d, portalBalance }: { dashboard: Dashboard; portalBalance: number }) {
+  return <article className="card p-5"><h3 className="font-display text-xl">Replacement dashboard calculation · November 2026</h3>
+    {d.matchWarning && <p className="mt-3 text-sm text-amber-700">{d.matchWarning}</p>}
+    <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">{[
+      ['Pre-2026 earned leave carry-forward', d.carryForward], ['2025 sick days remaining', d.sickRemaining],
+      ['Sick conversion (2:1, no rounding)', d.sickConverted], ['Total opening earned leave', d.opening],
+      ['2026 annual quota', d.annualQuota], ['Earned leave accrued through November', d.accrued],
+      ['2026 earned leave taken (CSV total)', d.taken], ['Earned leave balance (accrued)', d.elBalance],
+      ['Existing comp-off days', d.existingCompoff], ['2026 creditable extra hours', d.extraHours],
+      ['New extra holidays (8-hour rule)', d.newHolidays], ['Banked hours', d.bankedHours],
+      ['Net comp-off holidays', d.compoffNet], ['Overall accrued balance', d.overallAccrued],
+      ['Full-year projected overall balance', d.overallFullYear], ['Current portal balance', portalBalance],
+    ].map(([label, value]) => <div key={label} className="flex justify-between gap-3 border-b border-black/6 py-2"><dt>{label}</dt><dd className="font-semibold">{days(Number(value))}</dd></div>)}</dl>
+    <p className="mt-4 text-sm">{days(d.opening)} opening + {days(d.accrued)} accrued − {days(d.taken)} taken + {days(d.compoffNet)} comp-off = <strong>{days(d.overallAccrued)} days</strong>.</p>
+    <p className="mt-2 text-xs text-black/50">The CSV has summary totals, not dated leave or extra-hours logs. Historical comp-off figures are shown here without creating portal conversions or attempting to deduplicate undated usage against later requests.</p>
+  </article>
 }
