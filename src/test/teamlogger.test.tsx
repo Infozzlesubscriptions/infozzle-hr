@@ -1,0 +1,43 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { TeamloggerPage, workDuration } from '../pages/TeamloggerPage'
+
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), download: vi.fn() }))
+vi.mock('../lib/api', () => ({ api: { get: mocks.get, post: mocks.post }, downloadFile: mocks.download, messageFromError: () => 'Failed' }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.get.mockResolvedValue({ data: {
+    rows: [{ employee: { id: 'e', name: 'Test Employee', email: 'e@example.com', department: 'Engineering' }, mapping: 'matched',
+      workedSeconds: 28800, activeSeconds: 14400, inactiveSeconds: 7200, activeSecondsPercent: 50, activeMinutesPercent: 80, reportedDays: 1, missingDays: 6, provisionalDays: 0, wfhWorkedSeconds: 28800, potentialCompoffSeconds: 0,
+      daily: [{ date: '2026-12-09', workedSeconds: null, activeSeconds: null, activeSecondsPercent: null, activeMinutesPercent: null, reported: false, synced: false, provisional: false, dayType: 'regular', meetingSeconds: null, offComputerSeconds: null, onComputerSeconds: null, claimedCompoffSeconds: 0, potentialCompoffSeconds: 0 }] }],
+    latestSync: { status: 'success', finishedAt: '2026-12-10T07:00:00Z' },
+    mappings: [], summary: { mappedEmployees: 1, employeeCount: 1 },
+  } })
+})
+function show() {
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TeamloggerPage /></QueryClientProvider>)
+}
+describe('TeamLogger work/activity reports', () => {
+  it('distinguishes actual activity, minutes %, and missing data without calling it efficiency', async () => {
+    show()
+    expect(await screen.findByRole('button', { name: 'Test Employee' })).toBeInTheDocument()
+    expect(screen.getByText('50.0%')).toBeInTheDocument()
+    expect(screen.getByText('80.0%')).toBeInTheDocument()
+    expect(screen.getByText('Activity is not the same as efficiency.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Test Employee' }))
+    expect(screen.getByText('Not synced')).toBeInTheDocument()
+    expect(screen.getByText(/no leave or comp-off credits are created/)).toBeInTheDocument()
+    expect(mocks.post).not.toHaveBeenCalled()
+  })
+  it('uses the dedicated report endpoint, not attendance', async () => {
+    show()
+    await screen.findByRole('button', { name: 'Test Employee' })
+    expect(mocks.get.mock.calls.every(([path]) => path === '/teamlogger/report')).toBe(true)
+    expect(workDuration(null)).toBe('—')
+    expect(workDuration(0)).toBe('0h 0m')
+    expect(workDuration(80 * 60)).toBe('1h 20m')
+  })
+})

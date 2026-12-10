@@ -11,6 +11,7 @@ import { employeeName, getList, isAdminRole } from '../lib/types'
 import { DataTable, type Column } from '../components/DataTable'
 import { ConfirmDialog, ErrorState, FieldError, formatDate, Modal, PageHeader, SearchField, Spinner, StatusBadge } from '../components/ui'
 import { useAuth } from '../lib/auth'
+import { LeaveTrailSection } from './LeaveTrailSection'
 
 type Request = LeaveRequest | WfhRequest
 export const managerReviewDecision = (action: 'approve' | 'reject') => action === 'approve' ? 'APPROVED' : 'REJECTED'
@@ -18,7 +19,12 @@ const leaveSchema = z.object({ employeeId: z.string().optional(), leaveTypeId: z
 const wfhSchema = z.object({ employeeId: z.string().optional(), type: z.string().optional(), startDate: z.string().optional(), endDate: z.string().optional(), reason: z.string().max(1000).optional() })
 type RequestValues = { employeeId?: string; leaveTypeId?: string; startDate?: string; endDate?: string; reason?: string }
 
-export function LeavePage() { return <RequestCenter kind="leave" /> }
+export function LeavePage() {
+  const { user } = useAuth()
+  const [section, setSection] = useState<'requests' | 'trail'>('requests')
+  if (user?.role !== 'ADMIN') return <RequestCenter kind="leave" />
+  return <><div className="mb-5 flex gap-2 border-b border-black/8">{(['requests', 'trail'] as const).map(item => <button key={item} className={`px-4 py-3 text-sm font-semibold ${section === item ? 'border-b-2 border-forest text-forest' : 'text-black/45'}`} onClick={() => setSection(item)}>{item === 'requests' ? 'Leave requests' : 'Leave trail & reconciliation'}</button>)}</div>{section === 'trail' ? <LeaveTrailSection /> : <RequestCenter kind="leave" />}</>
+}
 export function WfhPage() { return <RequestCenter kind="wfh" /> }
 
 function RequestCenter({ kind }: { kind: 'leave' | 'wfh' }) {

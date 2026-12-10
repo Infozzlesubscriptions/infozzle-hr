@@ -23,6 +23,7 @@ describe('role-specific navigation', () => {
     expect(screen.getByRole('link', { name: 'Calendar' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Change password' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Attendance' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Work & activity' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument()
   })
 
@@ -36,6 +37,7 @@ describe('role-specific navigation', () => {
   it('retains admin attendance and calendar access', () => {
     show('ADMIN')
     expect(screen.getByRole('link', { name: 'Attendance' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Work & activity' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Calendar' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument()
   })
