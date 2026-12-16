@@ -44,8 +44,8 @@ export default function App() {
       <Route path="leave" element={<LeavePage />} />
       <Route path="wfh" element={<WfhPage />} />
       <Route path="compoff" element={<CompoffPage />} />
-      <Route path="attendance" element={<RoleRoute roles={['ADMIN']}><AttendancePage /></RoleRoute>} />
-      <Route path="teamlogger" element={<RoleRoute roles={['ADMIN']}><TeamloggerPage /></RoleRoute>} />
+      <Route path="attendance" element={<RoleRoute roles={['ADMIN', 'MANAGER']}><AttendancePage /></RoleRoute>} />
+      <Route path="teamlogger" element={<RoleRoute roles={['ADMIN', 'MANAGER']}><TeamloggerPage /></RoleRoute>} />
       <Route path="calendar" element={<RoleRoute roles={['ADMIN', 'MANAGER', 'HR', 'MD']}><CalendarPage /></RoleRoute>} />
       <Route path="change-password" element={<><h1 className="mb-5 font-display text-2xl">Change password</h1><SecurityForm /></>} />
       <Route path="onboarding" element={<RoleRoute roles={['ADMIN', 'HR', 'MD']}><OnboardingPage /></RoleRoute>} />

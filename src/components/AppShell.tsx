@@ -20,7 +20,7 @@ const nav = [
 
 function Navigation({ close }: { close?: () => void }) {
   const { user } = useAuth()
-  return <nav className="space-y-1">{nav.filter(item => ['/attendance', '/teamlogger'].includes(item.to) ? user?.role === 'ADMIN' : !item.admin || isAdminRole(user?.role) || (item.manager && user?.role === 'MANAGER')).map(({ to, label, icon: Icon }) => <NavLink end={to === '/'} onClick={close} key={to} to={to} className={({ isActive }) => clsx('flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition', isActive ? 'bg-lime text-forest-deep' : 'text-white/67 hover:bg-white/8 hover:text-white')}><Icon className="size-[18px]" />{label}</NavLink>)}</nav>
+  return <nav className="space-y-1">{nav.filter(item => ['/attendance', '/teamlogger'].includes(item.to) ? ['ADMIN', 'MANAGER'].includes(user?.role || '') : !item.admin || isAdminRole(user?.role) || (item.manager && user?.role === 'MANAGER')).map(({ to, label, icon: Icon }) => <NavLink end={to === '/'} onClick={close} key={to} to={to} className={({ isActive }) => clsx('flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition', isActive ? 'bg-lime text-forest-deep' : 'text-white/67 hover:bg-white/8 hover:text-white')}><Icon className="size-[18px]" />{label}</NavLink>)}</nav>
 }
 
 export function AppShell() {

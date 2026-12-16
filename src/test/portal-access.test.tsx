@@ -18,12 +18,12 @@ function show(role: string) {
 }
 
 describe('role-specific navigation', () => {
-  it('shows managers calendar and password change, but no attendance or settings', () => {
+  it('shows managers scoped attendance and work/activity, but no settings', () => {
     show('MANAGER')
     expect(screen.getByRole('link', { name: 'Calendar' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Change password' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Attendance' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Work & activity' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Attendance' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Work & activity' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument()
   })
 

@@ -3,12 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { TeamloggerPage, workDuration } from '../pages/TeamloggerPage'
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), download: vi.fn() }))
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), download: vi.fn(), role: 'ADMIN' }))
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: { id: 'user', role: mocks.role } }) }))
 vi.mock('../lib/api', () => ({ api: { get: mocks.get, post: mocks.post }, downloadFile: mocks.download, messageFromError: () => 'Failed' }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.role = 'ADMIN'
   mocks.get.mockResolvedValue({ data: {
     rows: [{ employee: { id: 'e', name: 'Test Employee', email: 'e@example.com', department: 'Engineering' }, mapping: 'matched',
       workedSeconds: 28800, activeSeconds: 14400, inactiveSeconds: 7200, activeSecondsPercent: 50, activeMinutesPercent: 80, reportedDays: 1, missingDays: 6, provisionalDays: 0, wfhWorkedSeconds: 28800, potentialCompoffSeconds: 0,
@@ -21,6 +23,15 @@ function show() {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TeamloggerPage /></QueryClientProvider>)
 }
 describe('TeamLogger work/activity reports', () => {
+  it('lets managers read their scoped report without sync or import controls', async () => {
+    mocks.role = 'MANAGER'
+    show()
+    await screen.findByRole('button', { name: 'Test Employee' })
+    expect(screen.getByText('Showing your work/activity and your direct reports only.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sync latest 3 days' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Import selected dates' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'CSV' })).toBeInTheDocument()
+  })
   it('shows one active percentage without the efficiency warning', async () => {
     show()
     expect(await screen.findByRole('button', { name: 'Test Employee' })).toBeInTheDocument()

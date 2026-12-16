@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Clock, Eye } from 'lucide-react'
 import { api, messageFromError } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { employeeName, getList, isAdminRole, type AttendancePunch, type AttendanceRecord, type AttendanceSyncRun, type Employee, type Paginated } from '../lib/types'
+import { employeeName, type AttendancePunch, type AttendanceRecord, type AttendanceSyncRun, type Employee } from '../lib/types'
 import { DataTable, type Column } from '../components/DataTable'
 import { ErrorState, Modal, PageHeader, SearchField, Spinner } from '../components/ui'
 
@@ -53,7 +53,7 @@ export function AttendanceTable({ records, showEmployee = true, onViewPunches }:
 
 export function AttendancePage() {
   const { user } = useAuth()
-  const admin = isAdminRole(user?.role)
+  const admin = user?.role === 'ADMIN'
   const today = istDate()
   const [from, setFrom] = useState(daysBefore(today, 59))
   const [to, setTo] = useState(today)
@@ -62,20 +62,20 @@ export function AttendancePage() {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<AttendanceRecord | null>(null)
   const deferredSearch = useDeferredValue(search)
-  const employees = useQuery({ queryKey: ['employees', 'attendance-options'], enabled: admin, queryFn: () => api.get<Paginated<Employee> | Employee[]>('/employees', { params: { status: 'active', limit: 100 } }).then(response => getList(response.data)) })
-  const attendance = useQuery({ queryKey: ['attendance', from, to, employeeId, status, deferredSearch], queryFn: () => api.get<AttendanceRecord[]>('/attendance', { params: { from, to, employeeId: employeeId || undefined, status: status || undefined, search: deferredSearch || undefined } }).then(response => response.data) })
-  const latestSync = useQuery({ queryKey: ['attendance', 'sync-status'], queryFn: () => api.get<AttendanceSyncRun | null>('/attendance/sync-status').then(response => response.data), refetchInterval: 60_000 })
+  const employees = useQuery({ queryKey: ['attendance', user?.id, 'employee-options'], queryFn: () => api.get<Employee[]>('/attendance/employees').then(response => response.data) })
+  const attendance = useQuery({ queryKey: ['attendance', user?.id, from, to, employeeId, status, deferredSearch], queryFn: () => api.get<AttendanceRecord[]>('/attendance', { params: { from, to, employeeId: employeeId || undefined, status: status || undefined, search: deferredSearch || undefined } }).then(response => response.data) })
+  const latestSync = useQuery({ queryKey: ['attendance', user?.id, 'sync-status'], enabled: admin, queryFn: () => api.get<AttendanceSyncRun | null>('/attendance/sync-status').then(response => response.data), refetchInterval: 60_000 })
   return <>
-    <PageHeader eyebrow="Biometric records" title="Attendance" description="Daily IN and OUT times synchronized from eTimeOffice. Times are shown in India Standard Time." />
-    <SyncSummary sync={latestSync.data} />
-    <div className={`card mb-4 grid gap-3 p-4 ${admin ? 'md:grid-cols-[1fr_190px_190px_190px_170px]' : 'md:grid-cols-[1fr_190px_190px_170px]'}`}>
+    <PageHeader eyebrow="Biometric records" title="Attendance" description={admin ? "Daily IN and OUT times synchronized from eTimeOffice. Times are shown in India Standard Time." : "Your attendance and your direct reports' attendance. All times are in India Standard Time."} />
+    {admin && <SyncSummary sync={latestSync.data} />}
+    <div className="card mb-4 grid gap-3 p-4 md:grid-cols-[1fr_190px_190px_190px_170px]">
       <SearchField value={search} onChange={setSearch} placeholder="Search employee or EmpCode" />
-      {admin && <select className="field" aria-label="Filter employee" value={employeeId} onChange={event => setEmployeeId(event.target.value)}><option value="">All employees</option>{employees.data?.map(employee => <option key={employee.id} value={employee.id}>{employeeName(employee)}</option>)}</select>}
+      <select className="field" aria-label="Filter employee" value={employeeId} onChange={event => setEmployeeId(event.target.value)}><option value="">{admin ? 'All employees' : 'Me & my team'}</option>{employees.data?.map(employee => <option key={employee.id} value={employee.id}>{employeeName(employee)}</option>)}</select>
       <input aria-label="From date" className="field" type="date" value={from} max={to} onChange={event => setFrom(event.target.value)} />
       <input aria-label="To date" className="field" type="date" value={to} min={from} onChange={event => setTo(event.target.value)} />
       <select className="field" aria-label="Filter attendance status" value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{['Present', 'Absent', 'Missing punch', 'Provisional', 'WFH', 'Leave'].map(item => <option key={item}>{item}</option>)}</select>
     </div>
-    <div className="card">{attendance.isLoading ? <Spinner label="Loading attendance..." /> : attendance.isError ? <div className="p-4"><ErrorState message={messageFromError(attendance.error)} retry={() => attendance.refetch()} /></div> : <AttendanceTable records={attendance.data || []} showEmployee={admin} onViewPunches={setSelected} />}</div>
+    <div className="card">{attendance.isLoading ? <Spinner label="Loading attendance..." /> : attendance.isError ? <div className="p-4"><ErrorState message={messageFromError(attendance.error)} retry={() => attendance.refetch()} /></div> : <AttendanceTable records={attendance.data || []} showEmployee onViewPunches={setSelected} />}</div>
     <PunchesModal record={selected} close={() => setSelected(null)} />
   </>
 }
@@ -87,6 +87,7 @@ function SyncSummary({ sync }: { sync?: AttendanceSyncRun | null }) {
 }
 
 function PunchesModal({ record, close }: { record: AttendanceRecord | null; close: () => void }) {
-  const punches = useQuery({ queryKey: ['attendance', record?.id, 'punches'], enabled: !!record, queryFn: () => api.get<AttendancePunch[]>(`/attendance/${record!.id}/punches`).then(response => response.data) })
+  const { user } = useAuth()
+  const punches = useQuery({ queryKey: ['attendance', user?.id, record?.id, 'punches'], enabled: !!record, queryFn: () => api.get<AttendancePunch[]>(`/attendance/${record!.id}/punches`).then(response => response.data) })
   return <Modal open={!!record} onClose={close} title={`Punches · ${record?.date || ''}`}><div className="mb-4 rounded-xl bg-white p-4"><p className="font-semibold">{record?.employee ? employeeName(record.employee) : `EmpCode ${record?.etimeOfficeId}`}</p><p className="mt-1 text-sm text-black/50">IN {formatAttendanceTime(record?.inTime)} · OUT {formatAttendanceTime(record?.outTime)} · {formatWorkedTime(record?.workMinutes)}</p></div>{punches.isLoading ? <Spinner label="Loading punches..." /> : punches.isError ? <ErrorState message={messageFromError(punches.error)} retry={() => punches.refetch()} /> : punches.data?.length ? <div className="space-y-2">{punches.data.map((punch, index) => <div key={punch.id} className="flex items-center justify-between rounded-xl border border-black/8 bg-white p-3"><span className="text-sm font-semibold">Punch {index + 1}</span><span className="text-sm">{formatAttendanceTime(punch.punchAt)}</span></div>)}</div> : <p className="py-8 text-center text-sm text-black/45">No raw punches recorded for this date.</p>}</Modal>
 }
