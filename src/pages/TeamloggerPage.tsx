@@ -7,7 +7,7 @@ import { ErrorState, formatDate, PageHeader, Spinner } from '../components/ui'
 import './teamlogger.css'
 import { useAuth } from '../lib/auth'
 
-type Activity = { workedSeconds: number | null; activeSeconds: number | null; inactiveSeconds: number | null; activeSecondsPercent: number | null; activeMinutesPercent: number | null }
+type Activity = { workedSeconds: number | null; activeSeconds: number | null; inactiveSeconds: number | null; inactiveMinutes: number | null; activeSecondsPercent: number | null; activeMinutesPercent: number | null }
 type Day = Activity & { date: string; reported: boolean; synced: boolean; provisional: boolean; dayType: string; holiday: string | null; onComputerSeconds: number | null; meetingSeconds: number | null; offComputerSeconds: number | null; claimedCompoffSeconds: number; potentialCompoffSeconds: number }
 type EmployeeRow = Activity & { employee: { id: string; name: string; email: string; department: string | null }; mapping: string; reportedDays: number; missingDays: number; provisionalDays: number; wfhWorkedSeconds: number; potentialCompoffSeconds: number; daily: Day[] }
 type Report = { from: string; to: string; rows: EmployeeRow[]; latestSync: { status: string; finishedAt: string | null; errorCode: string | null } | null; mappings: Array<{ guid: string; name: string; email: string; employeeId: string | null; status: string }>; summary: Activity & { mappedEmployees: number; employeeCount: number } }
@@ -17,6 +17,7 @@ export function workDuration(seconds: number | null) {
   return `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`
 }
 const percent = (value: number | null) => value == null ? '—' : `${value.toFixed(1)}%`
+const inactiveDuration = (minutes: number | null) => workDuration(minutes == null ? null : minutes * 60)
 function dateOffset(date: string, days: number) {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 }
@@ -65,16 +66,16 @@ export function TeamloggerPage() {
         <thead><tr className="border-b border-black/8 text-xs uppercase text-black/45">{['Employee', 'Worked', 'Active time', 'Inactive time', 'Active percentage', 'Data days', 'WFH worked', 'Comp-off review'].map(h => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map(r => <tr key={r.employee.id} className="border-b border-black/6 last:border-0"><td><button className="text-left font-semibold text-forest underline underline-offset-4" onClick={() => setSelectedId(r.employee.id)}>{r.employee.name}</button><p className="mt-1 text-xs text-black/45">{r.employee.department || r.employee.email}</p>{r.mapping !== 'matched' && <p className="mt-1 text-xs text-amber-700">{r.mapping}</p>}</td>{[
           ['Worked', workDuration(r.workedSeconds)], ['Active time', workDuration(r.activeSeconds)],
-          ['Inactive time', workDuration(r.inactiveSeconds)], ['Active percentage', percent(r.activeSecondsPercent)],
+          ['Inactive time', inactiveDuration(r.inactiveMinutes)], ['Active percentage', percent(r.activeSecondsPercent)],
           ['Data days', `${r.reportedDays} reported · ${r.missingDays} missing${r.provisionalDays ? ` · ${r.provisionalDays} provisional` : ''}`],
           ['WFH worked', workDuration(r.wfhWorkedSeconds)], ['Comp-off review · not credited', workDuration(r.potentialCompoffSeconds)],
         ].map(([label, value]) => <td data-label={label} key={label}>{value}</td>)}</tr>)}</tbody>
       </table>{!rows.length && <p className="p-6 text-center text-sm text-black/50">No employees in this view.</p>}</div>
       {selected && <section className="card mb-5 p-5"><div className="mb-4 flex items-start justify-between"><div><h2 className="font-display text-xl">{selected.employee.name} · daily work/activity</h2><p className="mt-1 text-xs text-black/45">Manual/off-computer and meeting time are shown separately when provided by TeamLogger. Today is provisional.</p></div><button className="btn-secondary" onClick={() => setSelectedId('')}>Close detail</button></div>
-        <div><table className="w-full text-left text-sm"><thead><tr className="border-b border-black/8 text-xs uppercase text-black/45">{['IST date', 'Context', 'Data status', 'Worked', 'Active', 'Active percentage', 'On computer', 'Meeting', 'Off computer', 'Comp-off already claimed', 'Potential comp-off'].map(h => <th key={h}>{h}</th>)}</tr></thead><tbody>{selected.daily.map(d => <tr key={d.date} className="border-b border-black/6 last:border-0">{[
+        <div><table className="w-full text-left text-sm"><thead><tr className="border-b border-black/8 text-xs uppercase text-black/45">{['IST date', 'Context', 'Data status', 'Worked', 'Active', 'Inactive', 'Active percentage', 'On computer', 'Meeting', 'Off computer', 'Comp-off already claimed', 'Potential comp-off'].map(h => <th key={h}>{h}</th>)}</tr></thead><tbody>{selected.daily.map(d => <tr key={d.date} className="border-b border-black/6 last:border-0">{[
           ['IST date', formatDate(d.date)], ['Context', `${d.dayType}${d.holiday ? ` · ${d.holiday}` : ''}`],
           ['Data status', !d.synced ? 'Not synced' : !d.reported ? 'No source report' : d.provisional ? 'Provisional' : 'Reported'],
-          ['Worked', workDuration(d.workedSeconds)], ['Active', workDuration(d.activeSeconds)], ['Active percentage', percent(d.activeSecondsPercent)],
+          ['Worked', workDuration(d.workedSeconds)], ['Active', workDuration(d.activeSeconds)], ['Inactive', inactiveDuration(d.inactiveMinutes)], ['Active percentage', percent(d.activeSecondsPercent)],
           ['On computer', workDuration(d.onComputerSeconds)], ['Meeting', workDuration(d.meetingSeconds)], ['Off computer', workDuration(d.offComputerSeconds)],
           ['Comp-off already claimed', workDuration(d.claimedCompoffSeconds)], ['Potential comp-off', workDuration(d.potentialCompoffSeconds)],
         ].map(([label, value]) => <td data-label={label} key={label}>{value}</td>)}</tr>)}</tbody></table></div>

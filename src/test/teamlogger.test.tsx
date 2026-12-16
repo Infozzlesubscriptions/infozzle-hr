@@ -13,8 +13,8 @@ beforeEach(() => {
   mocks.role = 'ADMIN'
   mocks.get.mockResolvedValue({ data: {
     rows: [{ employee: { id: 'e', name: 'Test Employee', email: 'e@example.com', department: 'Engineering' }, mapping: 'matched',
-      workedSeconds: 28800, activeSeconds: 14400, inactiveSeconds: 7200, activeSecondsPercent: 50, activeMinutesPercent: 80, reportedDays: 1, missingDays: 6, provisionalDays: 0, wfhWorkedSeconds: 28800, potentialCompoffSeconds: 0,
-      daily: [{ date: '2026-12-09', workedSeconds: null, activeSeconds: null, activeSecondsPercent: null, activeMinutesPercent: null, reported: false, synced: false, provisional: false, dayType: 'regular', meetingSeconds: null, offComputerSeconds: null, onComputerSeconds: null, claimedCompoffSeconds: 0, potentialCompoffSeconds: 0 }] }],
+      workedSeconds: 28800, activeSeconds: 14400, inactiveSeconds: 7200, inactiveMinutes: 30, activeSecondsPercent: 50, activeMinutesPercent: 80, reportedDays: 1, missingDays: 6, provisionalDays: 0, wfhWorkedSeconds: 28800, potentialCompoffSeconds: 0,
+      daily: [{ date: '2026-12-09', workedSeconds: null, activeSeconds: null, inactiveMinutes: null, activeSecondsPercent: null, activeMinutesPercent: null, reported: false, synced: false, provisional: false, dayType: 'regular', meetingSeconds: null, offComputerSeconds: null, onComputerSeconds: null, claimedCompoffSeconds: 0, potentialCompoffSeconds: 0 }] }],
     latestSync: { status: 'success', finishedAt: '2026-12-10T07:00:00Z' },
     mappings: [], summary: { mappedEmployees: 1, employeeCount: 1 },
   } })
@@ -23,6 +23,14 @@ function show() {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TeamloggerPage /></QueryClientProvider>)
 }
 describe('TeamLogger work/activity reports', () => {
+  it('uses inactive-minute duration in the daily breakdown as well', async () => {
+    const response = await mocks.get()
+    Object.assign(response.data.rows[0].daily[0], { synced: true, reported: true, inactiveMinutes: 5, inactiveSeconds: 3600 })
+    show()
+    await userEvent.click(await screen.findByRole('button', { name: 'Test Employee' }))
+    expect(screen.getByText('0h 5m')).toBeInTheDocument()
+    expect(screen.queryByText('1h 0m')).not.toBeInTheDocument()
+  })
   it('lets managers read their scoped report without sync or import controls', async () => {
     mocks.role = 'MANAGER'
     show()
@@ -36,6 +44,8 @@ describe('TeamLogger work/activity reports', () => {
     show()
     expect(await screen.findByRole('button', { name: 'Test Employee' })).toBeInTheDocument()
     expect(screen.getByText('50.0%')).toBeInTheDocument()
+    expect(screen.getByText('0h 30m')).toBeInTheDocument()
+    expect(screen.queryByText('2h 0m')).not.toBeInTheDocument()
     expect(screen.queryByText('80.0%')).not.toBeInTheDocument()
     expect(screen.queryByText('Activity is not the same as efficiency.')).not.toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Active percentage' })).toBeInTheDocument()
